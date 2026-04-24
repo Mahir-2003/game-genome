@@ -5,7 +5,6 @@ library(bslib)
 library(dplyr)
 library(ggplot2)
 library(plotly)
-library(ggrepel)
 library(DT)
 library(scales)
 library(tidyr)
@@ -27,7 +26,7 @@ GENRE_COLORS <- c(
 )
 REGION_COLORS <- c("NA" = "#4361EE", "EU" = "#4CC9F0", "JP" = "#F72585", "Other" = "#7209B7")
 ALL_GENRES    <- names(GENRE_COLORS)
-ARROW_COLOR   <- "#FFD166"
+ARROW_COLOR   <- "#FFDF80"
 
 PLOT_BG    <- "#12121f"
 GRID_COLOR <- "#252538"
@@ -165,21 +164,21 @@ ui <- page_sidebar(
         tags$p(
           style = "font-size:0.82em; color:#9090b0; line-height:1.55;",
           tags$strong(style = "color:#c0c0d8;", "Question: "),
-          "Do regional sales profiles reveal a game's genre?"
+          "Do regional sales profiles reveal a video game's genre?"
         ),
         tags$p(
           style = "font-size:0.82em; color:#9090b0; line-height:1.55;",
           "PCA is run on each game's regional sales ",
           tags$em("share"), " (NA / EU / JP / Other, derived from log-sales). ",
-          "Genre is never an input — it's used only for colouring after the fact. ",
+          "Genre is not used as an input. Instead, it's used only for colouring AFTER the PCA is run. ",
           "The loading arrows show exactly what each axis captures. ",
-          "PC1 is the Japan vs NA/EU taste axis; PC2 is secondary variation."
+          "PC1 is the Japan vs NA/EU taste axis, while PC2 is the secondary variation."
         ),
         tags$p(
           style = "font-size:0.82em; color:#9090b0; line-height:1.55;",
           tags$strong(style = "color:#c0c0d8;", "Why PCA over UMAP? "),
-          "PCA axes have real, interpretable meanings: the loading arrows tell you ",
-          "precisely what each axis captures. UMAP axes are arbitrary."
+          "PCA axes have real and interpretable meanings. For example, the loading arrows tell you ",
+          "precisely what each axis captures. UMAP axes are arbitrary. Thus, they are not as suitable for my portfolio's question."
         )
       )
     ),
@@ -197,9 +196,9 @@ ui <- page_sidebar(
                        choices = ALL_GENRES, selected = ALL_GENRES),
     fluidRow(
       column(6, actionButton("select_all", "All",
-                             class = "btn btn-sm btn-outline-secondary w-100")),
+                             class = "btn btn-sm btn-outline-light w-100")),
       column(6, actionButton("clear_all",  "Clear",
-                             class = "btn btn-sm btn-outline-secondary w-100"))
+                             class = "btn btn-sm btn-outline-light w-100"))
     ),
 
     hr(style = "border-color:#252538; margin:8px 0;"),
@@ -235,7 +234,7 @@ ui <- page_sidebar(
               tags$br(),
               tags$span(
                 style = "font-size:0.78em; color:#5555a0;",
-                "PCA biplot of regional sales profiles — loading arrows show what each axis means"
+                "PCA biplot of regional sales profiles. The arrows show what each axis means"
               )
             ),
             uiOutput("game_count_badge")
@@ -253,10 +252,10 @@ ui <- page_sidebar(
             tags$strong(style = "color:#a0a0cc;", "How to read this: "),
             "Each point is a game, positioned by its regional sales profile. ",
             tags$strong(style = "color:#FFD166;", "Gold arrows"),
-            " are loading vectors — they show which direction each region pulls. ",
-            "Games near the JP arrow tip sell heavily in Japan; ",
+            " are loading vectors. They show which direction each region pulls. ",
+            "Games near the JP arrow tip sell heavily in Japan, while ",
             "games near the NA/EU arrows sell in the West. ",
-            "Genre is never an input; the colour is overlaid afterward."
+            "Genre is never used as an input, the color is overlaid on to the PCA afterward."
           ),
           tags$div(
             style = paste0(
@@ -276,7 +275,7 @@ ui <- page_sidebar(
 
     # ── Tab 2: Why It Works ─────────────────────────────────────────────────
     nav_panel(
-      "Why It Works — The Regional Signal",
+      "The Regional Signal",
       layout_columns(
         col_widths = c(6, 6),
         card(
@@ -425,7 +424,7 @@ server <- function(input, output, session) {
         ax = 0, ay = 0,
         xref = "x", yref = "y", axref = "x", ayref = "y",
         arrowhead = 3, arrowsize = 1.1, arrowwidth = 2.8,
-        arrowcolor = "#FFDF80",
+        arrowcolor = ARROW_COLOR,
         showarrow  = TRUE,
         text       = ""
       )
@@ -436,7 +435,7 @@ server <- function(input, output, session) {
       "NA"    = list(xanchor = "left",  yanchor = "bottom"),
       "EU"    = list(xanchor = "left",  yanchor = "top"),
       "JP"    = list(xanchor = "right", yanchor = "middle"),
-      "Other" = list(xanchor = "left",  yanchor = "top")
+      "Other" = list(xanchor = "left",  yanchor = "bottom")
     )
 
     # Labels at 1.6x tip — pushed out past the dense part of the cloud
@@ -449,11 +448,11 @@ server <- function(input, output, session) {
         xref = "x", yref = "y",
         showarrow   = FALSE,
         text        = paste0("<b> ", reg, " </b>"),
-        font        = list(size = 13, color = "#FFDF80", family = "IBM Plex Mono"),
+        font        = list(size = 13, color = ARROW_COLOR, family = "IBM Plex Mono"),
         xanchor     = anch$xanchor,
         yanchor     = anch$yanchor,
         bgcolor     = "rgba(12, 12, 26, 0.92)",
-        bordercolor = "#FFDF80",
+        bordercolor = ARROW_COLOR,
         borderwidth = 1,
         borderpad   = 5
       )
@@ -556,9 +555,11 @@ server <- function(input, output, session) {
       names_to = "Region", values_to = "Share"
     ) |>
       mutate(
-        Region = recode(Region,
-          "NA_share" = "NA", "EU_share" = "EU",
-          "JP_share" = "JP", "Other_share" = "Other"),
+        Region = case_match(Region,
+          "NA_share"    ~ "NA",
+          "EU_share"    ~ "EU",
+          "JP_share"    ~ "JP",
+          "Other_share" ~ "Other"),
         Region = factor(Region, levels = c("NA","EU","JP","Other"))
       ) |>
       ggplot(aes(Genre, Share, fill = Region)) +
@@ -596,7 +597,6 @@ server <- function(input, output, session) {
           paste0("PC1 (",pc1_var,"%)"),
           paste0("PC2 (",pc2_var,"%)")
         )),
-        bar_color = if_else(Loading >= 0, "pos", "neg")
       )
 
     ggplot(loadings_long, aes(Region, Loading, fill = Region)) +
@@ -658,6 +658,10 @@ server <- function(input, output, session) {
         backgroundPosition = "center") |>
       formatStyle("Mean NA %",
         background = styleColorBar(c(0, 70), "#4361EE"),
+        backgroundSize = "90% 55%", backgroundRepeat = "no-repeat",
+        backgroundPosition = "center") |>
+      formatStyle("Mean EU %",
+        background = styleColorBar(c(0, 45), "#4CC9F0"),
         backgroundSize = "90% 55%", backgroundRepeat = "no-repeat",
         backgroundPosition = "center")
   })
